@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Windows;
@@ -36,11 +37,11 @@ public sealed class ChatBubbleItem
     public required bool IsUser { get; init; }
     public HorizontalAlignment Alignment => IsUser ? HorizontalAlignment.Right : HorizontalAlignment.Left;
     public Brush BubbleBackground => IsUser
-        ? new SolidColorBrush(Color.FromArgb(0x38, 0xF6, 0x99, 0x15))
-        : new SolidColorBrush(Color.FromArgb(0xCC, 0x16, 0x14, 0x12));
+        ? new SolidColorBrush(Color.FromArgb(0x3D, 0xF6, 0x99, 0x15))
+        : new SolidColorBrush(Color.FromArgb(0xCC, 0x18, 0x14, 0x10));
     public Brush BubbleBorder => IsUser
-        ? new SolidColorBrush(Color.FromArgb(0x77, 0xF6, 0x99, 0x15))
-        : new SolidColorBrush(Color.FromArgb(0x28, 0xFF, 0xFF, 0xFF));
+        ? new SolidColorBrush(Color.FromArgb(0x8C, 0xF6, 0x99, 0x15))
+        : new SolidColorBrush(Color.FromArgb(0x24, 0xFF, 0xFF, 0xFF));
 }
 
 public partial class MainWindow : Window
@@ -52,18 +53,23 @@ public partial class MainWindow : Window
     private readonly UserSettings _settings;
     private readonly ObservableCollection<ChatBubbleItem> _chatItems = new();
     private readonly List<ChatMessage> _chatHistory = new();
-    private readonly DispatcherTimer _uiTimer;
+    private readonly Stopwatch _animClock = Stopwatch.StartNew();
     private readonly DispatcherTimer _secondTimer;
     private readonly DispatcherTimer _toastTimer;
 
     private bool _isPlaying;
     private bool _isPro;
     private bool _isFullscreen;
+    private bool _menuOpen;
     private bool _useBackdropA = true;
     private bool _suppressListSelection;
     private SoundCategory? _selectedCategory;
     private WindowState _prevWindowState = WindowState.Normal;
-    private double _breathPulsePhase;
+
+    // Mouse click-and-drag swipe gesture state (mirrors Android horizontal & vertical swipe)
+    private bool _isDraggingCanvas;
+    private bool _dragStartedOnLogo;
+    private Point _dragStartPoint;
 
     public MainWindow()
     {
@@ -80,16 +86,19 @@ public partial class MainWindow : Window
         ChatMessagesList.ItemsSource = _chatItems;
         VolumeSlider.Value = _settings.MasterVolume;
 
-        _uiTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(33) };
-        _uiTimer.Tick += UiTimer_Tick;
-        _uiTimer.Start();
+        // True 60 FPS VSync-locked CompositionTarget.Rendering loop for exact Android HeartbeatLogo & breathing animation
+        CompositionTarget.Rendering += OnCompositionRendering;
 
         _secondTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         _secondTimer.Tick += SecondTimer_Tick;
         _secondTimer.Start();
 
-        _toastTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2.6) };
+        _toastTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2.4) };
         _toastTimer.Tick += (_, _) => { ToastBanner.Visibility = Visibility.Collapsed; _toastTimer.Stop(); };
+
+        // Guarantee menus are strictly CLOSED on startup
+        GlassMenuModal.Visibility = Visibility.Collapsed;
+        AiChatOverlay.Visibility = Visibility.Collapsed;
 
         BuildTimerPresets();
         BuildCategoryPills();
@@ -100,7 +109,7 @@ public partial class MainWindow : Window
 
         Closed += (_, _) =>
         {
-            _uiTimer.Stop();
+            CompositionTarget.Rendering -= OnCompositionRendering;
             _secondTimer.Stop();
             _toastTimer.Stop();
             SettingsStore.Save(_settings);
@@ -110,45 +119,77 @@ public partial class MainWindow : Window
 
     private AppLanguage Lang => _settings.Language;
 
-    private void UiTimer_Tick(object? sender, EventArgs e)
+    /// <summary>
+    /// Exact 60 FPS port of Android's HeartbeatLogo.kt double-beat pulse + VipassanaScreen.kt organismScale breathing.
+    /// </summary>
+    private void OnCompositionRendering(object? sender, EventArgs e)
     {
-        var dsp = _audio.ActiveDsp;
-        var current = SoundCatalog.GetByIndex(_settings.SelectedSoundIndex);
+        var t = _animClock.Elapsed.TotalSeconds;
 
-        if (_isPlaying && !_settings.SilentMode && current.IsBreathPacer && dsp != null)
+        // 1. Exact HeartbeatLogo.kt double heartbeat (beatPeriod = 1.7s idle, 1.35s active)
+        var beatPeriod = _isPlaying && !_settings.SilentMode ? 1.55 : 1.70;
+        var x = (t % beatPeriod) / beatPeriod;
+        static double Bump(double u, double c, double w)
         {
-            var lvl = Math.Clamp(dsp.BreathLevel, 0f, 1f);
+            var d = (u - c) / w;
+            return Math.Exp(-d * d);
+        }
+        var beat = Math.Clamp(Bump(x, 0.13, 0.073) + 0.60 * Bump(x, 0.31, 0.082), 0.0, 1.0);
+
+        // Golden 3-lobe mark double-beat scale (f = 1 + 0.09 * beat)
+        var markScale = 1.0 + 0.09 * beat;
+        LogoBeatScale.ScaleX = markScale;
+        LogoBeatScale.ScaleY = markScale;
+
+        // Inner warm amber radial light inside the pure #000000 black circle
+        var slow = 0.5 + 0.5 * Math.Sin(t * 1.3);
+        var light = (_isPlaying && !_settings.SilentMode ? 0.22 : 0.17) + beat * 0.20;
+        var radiusScale = 0.98 + 0.13 * beat;
+        InnerLightScale.ScaleX = radiusScale;
+        InnerLightScale.ScaleY = radiusScale;
+
+        var warmR = 255; var warmG = 196; var warmB = 91;   // #FFC45B
+        var deepR = 242; var deepG = 138; var deepB = 23;   // #F28A17
+        var midR = (byte)(warmR + (deepR - warmR) * slow);
+        var midG = (byte)(warmG + (deepG - warmG) * slow);
+        var midB = (byte)(warmB + (deepB - warmB) * slow);
+
+        LightStop0.Color = Color.FromArgb((byte)Math.Clamp(light * 0.60 * 255, 0, 255), (byte)warmR, (byte)warmG, (byte)warmB);
+        LightStop1.Color = Color.FromArgb((byte)Math.Clamp(light * 0.80 * 255, 0, 255), midR, midG, midB);
+        LightStop2.Color = Color.FromArgb((byte)Math.Clamp(light * 0.36 * 255, 0, 255), (byte)deepR, (byte)deepG, (byte)deepB);
+
+        // 2. Exact VipassanaScreen.kt organismScale = 0.92 + 0.14 * liveBreath
+        var current = SoundCatalog.GetByIndex(_settings.SelectedSoundIndex);
+        var dsp = _audio.ActiveDsp;
+        var isBreathPacer = _isPlaying && !_settings.SilentMode && current.IsBreathPacer && dsp != null;
+
+        double liveBreath;
+        if (isBreathPacer)
+        {
+            liveBreath = Math.Clamp(dsp!.BreathLevel, 0f, 1f);
             BreathHalo.Visibility = Visibility.Visible;
-            var haloScale = 0.92 + 0.16 * lvl;
+            var haloScale = 0.88 + 0.16 * liveBreath;
             BreathHaloScale.ScaleX = haloScale;
             BreathHaloScale.ScaleY = haloScale;
-            BreathHalo.Opacity = 0.25 + 0.55 * lvl;
-
-            var logoScale = 0.98 + 0.06 * lvl;
-            LogoScale.ScaleX = logoScale;
-            LogoScale.ScaleY = logoScale;
-            LogoGlow.Opacity = 0.20 + 0.30 * lvl;
-
+            BreathHalo.Opacity = 0.18 + 0.50 * liveBreath;
             if (!string.IsNullOrEmpty(dsp.BreathPhaseLabel))
                 PrimaryStageLabel.Text = dsp.BreathPhaseLabel;
         }
         else if (_isPlaying && !_settings.SilentMode)
         {
+            // 4200ms reverse sine-eased idleBreath (exact match to Android infiniteRepeatable tween(4200))
+            liveBreath = 0.5 - 0.5 * Math.Cos(Math.PI * (t / 4.2));
             BreathHalo.Visibility = Visibility.Collapsed;
-            _breathPulsePhase += 0.035;
-            var pulse = 0.5 + 0.5 * Math.Sin(_breathPulsePhase);
-            var s = 1.0 + 0.035 * pulse;
-            LogoScale.ScaleX = s;
-            LogoScale.ScaleY = s;
-            LogoGlow.Opacity = 0.26 + 0.22 * pulse;
         }
         else
         {
+            liveBreath = 0.15;
             BreathHalo.Visibility = Visibility.Collapsed;
-            LogoScale.ScaleX = 1.0;
-            LogoScale.ScaleY = 1.0;
-            LogoGlow.Opacity = 0.16;
         }
+
+        var orgScale = 0.92 + 0.14 * liveBreath;
+        OrganismScale.ScaleX = orgScale;
+        OrganismScale.ScaleY = orgScale;
     }
 
     private void SecondTimer_Tick(object? sender, EventArgs e)
@@ -173,7 +214,7 @@ public partial class MainWindow : Window
             TimerBadge.Visibility = Visibility.Visible;
             TimerBadgeText.Text = _timer.FormattedRemaining;
             TimerArcPath.Visibility = Visibility.Visible;
-            TimerArcPath.Data = BuildArcGeometry(110, 110, 96, _timer.Progress);
+            TimerArcPath.Data = BuildArcGeometry(84, 84, 78, _timer.Progress);
         }
         else
         {
@@ -196,6 +237,117 @@ public partial class MainWindow : Window
         return new PathGeometry(new[] { fig });
     }
 
+    // === Mouse Click-and-Drag Swipe Gesture (exact Android finger-swipe feel on Windows!) ===
+    private void MeditationStage_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        _isDraggingCanvas = true;
+        _dragStartPoint = e.GetPosition(MeditationStage);
+        var ptOnLogo = e.GetPosition(OrganismContainer);
+        _dragStartedOnLogo = ptOnLogo.X >= 0 && ptOnLogo.X <= OrganismContainer.ActualWidth &&
+                             ptOnLogo.Y >= 0 && ptOnLogo.Y <= OrganismContainer.ActualHeight;
+        MeditationStage.CaptureMouse();
+    }
+
+    private void MeditationStage_MouseMove(object sender, MouseEventArgs e)
+    {
+        if (!_isDraggingCanvas) return;
+        var cur = e.GetPosition(MeditationStage);
+        var dx = cur.X - _dragStartPoint.X;
+        var dy = cur.Y - _dragStartPoint.Y;
+
+        if (Math.Abs(dx) > 8 && Math.Abs(dx) > Math.Abs(dy))
+        {
+            var clamped = Math.Clamp(dx * 0.22, -48, 48);
+            StageDragTransform.X = clamped;
+            BackdropDragTransform.X = clamped * 0.45;
+        }
+    }
+
+    private void MeditationStage_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        if (!_isDraggingCanvas) return;
+        _isDraggingCanvas = false;
+        MeditationStage.ReleaseMouseCapture();
+
+        var cur = e.GetPosition(MeditationStage);
+        var dx = cur.X - _dragStartPoint.X;
+        var dy = cur.Y - _dragStartPoint.Y;
+
+        // Smoothly spring back drag transforms
+        AnimateTranslateX(StageDragTransform, 0, 220);
+        AnimateTranslateX(BackdropDragTransform, 0, 220);
+
+        const double hThresh = 60.0;
+        const double vThresh = 65.0;
+
+        if (Math.Abs(dx) >= hThresh && Math.Abs(dx) > Math.Abs(dy) * 1.35)
+        {
+            // Horizontal swipe: drag left -> next sound, drag right -> previous sound
+            var forward = dx < 0;
+            SelectSound(SoundCatalog.Step(_settings.SelectedSoundIndex, forward, _isPro), autoPlay: true);
+        }
+        else if (dy <= -vThresh && Math.Abs(dy) > Math.Abs(dx) * 1.4)
+        {
+            // Swipe up: open Glass Menu (matches Android)
+            OpenMenu();
+        }
+        else if (Math.Abs(dx) < 12 && Math.Abs(dy) < 12 && _dragStartedOnLogo)
+        {
+            // Clean click on the central black-circle golden logo toggles Play/Pause
+            TogglePlayPause();
+        }
+    }
+
+    private static void AnimateTranslateX(TranslateTransform tr, double to, int ms)
+    {
+        var anim = new DoubleAnimation(to, TimeSpan.FromMilliseconds(ms))
+        {
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+        };
+        tr.BeginAnimation(TranslateTransform.XProperty, anim);
+    }
+
+    // === Smooth Glass Menu Modal Open / Close ===
+    private void OpenMenu()
+    {
+        if (_menuOpen) return;
+        _menuOpen = true;
+        GlassMenuModal.Visibility = Visibility.Visible;
+
+        var fadeIn = new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(220))
+        {
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+        };
+        var slideUp = new DoubleAnimation(36, 0, TimeSpan.FromMilliseconds(260))
+        {
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+        };
+        GlassMenuModal.BeginAnimation(OpacityProperty, fadeIn);
+        MenuSheetTranslate.BeginAnimation(TranslateTransform.YProperty, slideUp);
+    }
+
+    private void CloseMenu()
+    {
+        if (!_menuOpen) return;
+        _menuOpen = false;
+
+        var fadeOut = new DoubleAnimation(0, TimeSpan.FromMilliseconds(180))
+        {
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseIn }
+        };
+        var slideDown = new DoubleAnimation(28, TimeSpan.FromMilliseconds(180))
+        {
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseIn }
+        };
+        fadeOut.Completed += (_, _) =>
+        {
+            if (!_menuOpen)
+                GlassMenuModal.Visibility = Visibility.Collapsed;
+        };
+        GlassMenuModal.BeginAnimation(OpacityProperty, fadeOut);
+        MenuSheetTranslate.BeginAnimation(TranslateTransform.YProperty, slideDown);
+    }
+
     private void SelectSound(int index, bool autoPlay)
     {
         var def = SoundCatalog.GetByIndex(index);
@@ -209,13 +361,9 @@ public partial class MainWindow : Window
         _settings.SilentMode = false;
         SettingsStore.Save(_settings);
 
-        if (autoPlay)
+        if (autoPlay || _isPlaying)
         {
             _isPlaying = true;
-            _audio.PlaySound(def, Lang, crossfade: true);
-        }
-        else if (_isPlaying)
-        {
             _audio.PlaySound(def, Lang, crossfade: true);
         }
 
@@ -235,19 +383,17 @@ public partial class MainWindow : Window
             _audio.PlaySound(s, Lang, crossfade: false);
             UpdateBackdrop(immediate: false);
             UpdateStageLabels();
+            ShowToast(SoundCatalog.GetLocalizedName(s, Lang));
             return;
         }
 
         _isPlaying = !_isPlaying;
+        var current = SoundCatalog.GetByIndex(_settings.SelectedSoundIndex);
         if (_isPlaying)
-        {
-            var s = SoundCatalog.GetByIndex(_settings.SelectedSoundIndex);
-            _audio.PlaySound(s, Lang, crossfade: false);
-        }
+            _audio.PlaySound(current, Lang, crossfade: false);
         else
-        {
             _audio.PauseOrStop();
-        }
+
         UpdateStageLabels();
     }
 
@@ -278,12 +424,12 @@ public partial class MainWindow : Window
             _useBackdropA = !_useBackdropA;
 
             incoming.Source = bmp;
-            AnimateOpacity(incoming, 0.72, immediate ? 0 : 650);
+            AnimateOpacity(incoming, 0.74, immediate ? 0 : 650);
             AnimateOpacity(outgoing, 0.0, immediate ? 0 : 650);
         }
         catch
         {
-            // Keep obsidian background on decode error
+            // Keep pure obsidian background on decode error
         }
     }
 
@@ -307,14 +453,12 @@ public partial class MainWindow : Window
         if (_settings.SilentMode)
         {
             PrimaryStageLabel.Text = AppStrings.Get("no_sound", Lang);
-            SecondaryStageLabel.Text = string.Empty;
             HeadphonesPill.Visibility = Visibility.Collapsed;
             return;
         }
 
         var def = SoundCatalog.GetByIndex(_settings.SelectedSoundIndex);
         PrimaryStageLabel.Text = SoundCatalog.GetLocalizedName(def, Lang);
-        SecondaryStageLabel.Text = SoundCatalog.GetLocalizedNote(def, Lang);
         HeadphonesPill.Visibility = def.RequiresHeadphones ? Visibility.Visible : Visibility.Collapsed;
     }
 
@@ -383,6 +527,8 @@ public partial class MainWindow : Window
     private void RefreshSoundList()
     {
         var q = (SoundSearchBox.Text ?? string.Empty).Trim();
+        SearchPlaceholder.Visibility = string.IsNullOrEmpty(SoundSearchBox.Text) ? Visibility.Visible : Visibility.Collapsed;
+
         IEnumerable<SoundDefinition> items = SoundCatalog.Sounds;
         if (_selectedCategory.HasValue)
             items = items.Where(s => s.Category == _selectedCategory.Value);
@@ -420,12 +566,13 @@ public partial class MainWindow : Window
     {
         BackToMeditateBtn.Content = AppStrings.Get("back_to_meditate", Lang);
         HeadphonesPillText.Text = AppStrings.Get("use_headphones", Lang);
-        DrawerToggleBtn.Content = $"{AppStrings.Get("sounds_menu", Lang)} · {SoundCatalog.Sounds.Count}";
         AiHeaderTitle.Text = AppStrings.Get("ai_assistant_title", Lang);
         AskPlaceholder.Text = AppStrings.Get("ask_anything", Lang);
+        SearchPlaceholder.Text = AppStrings.Get("search_sounds", Lang);
         VolumeTitleText.Text = AppStrings.Get("volume_label", Lang);
         TimerTitleText.Text = AppStrings.Get("timer_label", Lang);
         SilentModeBtn.Content = AppStrings.Get("no_sound", Lang);
+        MenuDoneBtn.Content = Lang == AppLanguage.Ru ? "Готово" : Lang == AppLanguage.Zh ? "完成" : Lang == AppLanguage.Ko ? "완료" : "Done";
         SceneToggleBtn.Content = $"{AppStrings.Get("scene_photo", Lang)}: {(_settings.ScenePhotoEnabled ? "ON" : "OFF")}";
         ShortcutsHintText.Text = AppStrings.Get("shortcuts_hint", Lang);
 
@@ -458,14 +605,14 @@ public partial class MainWindow : Window
     }
 
     // === Event Handlers ===
-    private void LogoPlayPause_Click(object sender, MouseButtonEventArgs e) => TogglePlayPause();
-
-    private void DrawerToggle_Click(object sender, RoutedEventArgs e)
+    private void MenuToggle_Click(object sender, RoutedEventArgs e)
     {
-        SoundDrawer.Visibility = SoundDrawer.Visibility == Visibility.Visible
-            ? Visibility.Collapsed
-            : Visibility.Visible;
+        if (_menuOpen) CloseMenu();
+        else OpenMenu();
     }
+
+    private void CloseMenu_Click(object sender, RoutedEventArgs e) => CloseMenu();
+    private void MenuBackdropScrim_Click(object sender, MouseButtonEventArgs e) => CloseMenu();
 
     private void SoundsListBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
@@ -543,7 +690,14 @@ public partial class MainWindow : Window
 
     private void AskInputBox_TextChanged(object sender, TextChangedEventArgs e)
     {
+        var hasText = !string.IsNullOrWhiteSpace(AskInputBox.Text);
         AskPlaceholder.Visibility = string.IsNullOrEmpty(AskInputBox.Text) ? Visibility.Visible : Visibility.Collapsed;
+        SendPromptBtn.Background = hasText
+            ? new SolidColorBrush(Color.FromRgb(0xF6, 0x99, 0x15))
+            : new SolidColorBrush(Color.FromArgb(0x24, 0xF5, 0xF2, 0xEC));
+        SendPromptBtn.Foreground = hasText
+            ? Brushes.Black
+            : new SolidColorBrush(Color.FromRgb(0xF5, 0xF2, 0xEC));
     }
 
     private void AskInputBox_KeyDown(object sender, KeyEventArgs e)
@@ -563,7 +717,7 @@ public partial class MainWindow : Window
         if (text.Length == 0) return;
 
         AskInputBox.Text = string.Empty;
-        SoundDrawer.Visibility = Visibility.Collapsed;
+        CloseMenu();
         MeditationStage.Visibility = Visibility.Collapsed;
         AiChatOverlay.Visibility = Visibility.Visible;
         BackToMeditateBtn.Visibility = Visibility.Visible;
@@ -612,12 +766,12 @@ public partial class MainWindow : Window
 
     private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
     {
-        // Don't hijack typing in TextBoxes
         if (Keyboard.FocusedElement is TextBox)
         {
             if (e.Key == Key.Escape)
             {
                 Keyboard.ClearFocus();
+                if (_menuOpen) CloseMenu();
                 e.Handled = true;
             }
             return;
@@ -654,14 +808,14 @@ public partial class MainWindow : Window
                 e.Handled = true;
                 break;
             case Key.S:
-                DrawerToggle_Click(this, new RoutedEventArgs());
+                MenuToggle_Click(this, new RoutedEventArgs());
                 e.Handled = true;
                 break;
             case Key.Escape:
-                if (AiChatOverlay.Visibility == Visibility.Visible)
+                if (_menuOpen)
+                    CloseMenu();
+                else if (AiChatOverlay.Visibility == Visibility.Visible)
                     BackToMeditate_Click(this, new RoutedEventArgs());
-                else if (SoundDrawer.Visibility == Visibility.Visible)
-                    SoundDrawer.Visibility = Visibility.Collapsed;
                 else if (_isFullscreen)
                     ToggleFullscreen();
                 e.Handled = true;
