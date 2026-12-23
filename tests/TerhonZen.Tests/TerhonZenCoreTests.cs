@@ -246,4 +246,44 @@ public sealed class TerhonZenCoreTests
         Assert.Contains("Анапана", ruReply);
         Assert.Contains("Vipassana", enReply);
     }
+
+    [Fact]
+    public void VipassanaAssistant_RagRetrievesAccurateVipassanaAndBuddhismEntries()
+    {
+        Assert.True(VipassanaKnowledgeBase.Entries.Count >= 24);
+
+        var anapana = VipassanaAssistant.RetrieveKnowledge("Как правильно наблюдать дыхание в Анапане?", 3);
+        Assert.Contains(anapana, e => e.Id == "anapana");
+
+        var bodyScan = VipassanaAssistant.RetrieveKnowledge("How does Goenka Vipassana body scanning work?", 3);
+        Assert.Contains(bodyScan, e => e.Id == "vipassana_body_scan");
+
+        var metta = VipassanaAssistant.RetrieveKnowledge("What is Metta Bhavana and Brahma-Viharas?", 3);
+        Assert.Contains(metta, e => e.Id == "brahma_viharas_metta");
+
+        var posture = VipassanaAssistant.RetrieveKnowledge("Болят колени в позе лотоса, как лучше сидеть?", 3);
+        Assert.Contains(posture, e => e.Id == "posture_pain");
+
+        var sounds = VipassanaAssistant.RetrieveKnowledge("Какая разница между тета и альфа бинауральными ритмами в Terhon Zen?", 3);
+        Assert.Contains(sounds, e => e.Id == "sound_binaural_terhon");
+
+        var nobleTruths = VipassanaAssistant.RetrieveKnowledge("Explain the Four Noble Truths and Dukkha", 3);
+        Assert.Contains(nobleTruths, e => e.Id == "four_noble_truths");
+
+        var zen = VipassanaAssistant.RetrieveKnowledge("Чем отличается Сикантадза Сото Дзен от коанов Риндзай?", 3);
+        Assert.Contains(zen, e => e.Id == "zen_chan_seon");
+
+        var vajrayana = VipassanaAssistant.RetrieveKnowledge("What is Tonglen and Om Mani Padme Hum in Tibetan Buddhism?", 3);
+        Assert.Contains(vajrayana, e => e.Id == "vajrayana_tibetan");
+
+        var mahayana = VipassanaAssistant.RetrieveKnowledge("Сутра Сердца, Шуньята и Нагарджуна в Махаяне", 3);
+        Assert.Contains(mahayana, e => e.Id == "mahayana_tradition");
+
+        var nidanas = VipassanaAssistant.RetrieveKnowledge("Pratityasamutpada 12 nidanas dependent origination", 3);
+        Assert.Contains(nidanas, e => e.Id == "dependent_origination");
+
+        // Plain greetings should NOT inject noisy RAG passages
+        Assert.Empty(VipassanaAssistant.RetrieveKnowledge("Привет, как дела?", 4));
+        Assert.Empty(VipassanaAssistant.RetrieveKnowledge("Hi, how are you?", 4));
+    }
 }

@@ -106,6 +106,7 @@ public partial class MainWindow : Window
         RefreshSoundList();
         UpdateBackdrop(immediate: true);
         UpdateStageLabels();
+        _assistant.WarmUpLocalModelInBackground();
 
         Closed += (_, _) =>
         {
@@ -114,6 +115,7 @@ public partial class MainWindow : Window
             _toastTimer.Stop();
             SettingsStore.Save(_settings);
             _audio.Dispose();
+            _assistant.Dispose();
         };
     }
 
@@ -730,9 +732,19 @@ public partial class MainWindow : Window
             ? null
             : new AiEndpointConfig(_settings.CustomAiBaseUrl, _settings.CustomAiApiKey, _settings.CustomAiModel);
 
+        var thinkingText = Lang == AppLanguage.Ru ? "Думаю..." : "Thinking...";
+        var pendingBubble = new ChatBubbleItem { IsUser = false, Text = thinkingText };
+        _chatItems.Add(pendingBubble);
+        ChatScrollViewer.ScrollToEnd();
+
         var reply = await _assistant.AskAsync(text, _chatHistory, Lang, endpoint);
+        var pendingIdx = _chatItems.IndexOf(pendingBubble);
+        if (pendingIdx >= 0)
+            _chatItems[pendingIdx] = new ChatBubbleItem { IsUser = false, Text = reply };
+        else
+            _chatItems.Add(new ChatBubbleItem { IsUser = false, Text = reply });
+
         _chatHistory.Add(new ChatMessage(false, reply, DateTime.UtcNow));
-        _chatItems.Add(new ChatBubbleItem { IsUser = false, Text = reply });
         ChatScrollViewer.ScrollToEnd();
     }
 

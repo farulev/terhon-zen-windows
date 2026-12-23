@@ -6,3 +6,8 @@ dist/
 *.suo
 *.log
 publish-win-x64/
+build-installer/
+build-runtime/
+installer/*.exe
+*.gguf
+models/
