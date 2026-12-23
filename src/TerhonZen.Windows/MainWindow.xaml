@@ -454,17 +454,12 @@
                         </DockPanel>
                     </StackPanel>
 
-                    <!-- Volume + Mute + Scene Photo Toggle -->
+                    <!-- Mute + Scene Photo Toggle (loudness controlled cleanly via Windows system volume) -->
                     <StackPanel Grid.Row="1" Margin="0,0,0,10">
-                        <DockPanel Margin="0,0,0,5">
-                            <TextBlock x:Name="VolumeTitleText" Text="Громкость" Foreground="#BBEAE4DA" FontSize="12" VerticalAlignment="Center"/>
-                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right">
-                                <Button x:Name="MuteBtn" Content="🔊" Style="{StaticResource ObsidianButton}" Padding="8,3" Margin="0,0,6,0" Click="Mute_Click"/>
-                                <Button x:Name="SceneToggleBtn" Content="Фото сцены: ON" Style="{StaticResource ObsidianButton}" Padding="10,3" Click="SceneToggle_Click"/>
-                            </StackPanel>
-                        </DockPanel>
-                        <Slider x:Name="VolumeSlider" Minimum="0" Maximum="1" Value="0.40" SmallChange="0.05" LargeChange="0.1"
-                                ValueChanged="VolumeSlider_ValueChanged"/>
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                            <Button x:Name="MuteBtn" Content="🔊" Style="{StaticResource ObsidianButton}" Padding="10,4" Margin="0,0,8,0" Click="Mute_Click"/>
+                            <Button x:Name="SceneToggleBtn" Content="Фото сцены: ON" Style="{StaticResource ObsidianButton}" Padding="12,4" Click="SceneToggle_Click"/>
+                        </StackPanel>
                     </StackPanel>
 
                     <!-- Meditation Timer Presets + Language Selector -->
@@ -559,22 +554,183 @@
                         </ListBox.ItemTemplate>
                     </ListBox>
 
-                    <!-- Terhon Pro Offline License Bar + Keyboard Shortcuts -->
+                    <!-- Terhon Pro Status / Trigger Button + Keyboard Shortcuts -->
                     <StackPanel Grid.Row="6" Margin="0,10,0,0">
-                        <DockPanel x:Name="ProActivationPanel" Margin="0,0,0,6">
-                            <Border Background="#16FFFFFF" BorderBrush="#24FFFFFF" BorderThickness="1" CornerRadius="10" Padding="8,4" Margin="0,0,6,0">
-                                <TextBox x:Name="ProKeyBox" Background="Transparent" BorderThickness="0" Foreground="#F5F2EC" CaretBrush="#F69915" FontSize="11.5"/>
-                            </Border>
-                            <Button x:Name="ProActivateBtn" DockPanel.Dock="Right" Content="PRO" Style="{StaticResource ObsidianButton}" Padding="10,4" Click="ProActivate_Click"/>
-                        </DockPanel>
-                        <TextBlock x:Name="ProStatusText" Foreground="#F69915" FontSize="11" Visibility="Collapsed" Margin="0,0,0,4"/>
+                        <Button x:Name="ProOpenModalBtn"
+                                Content="Terhon Zen Pro · Активировать ключ"
+                                HorizontalAlignment="Stretch"
+                                HorizontalContentAlignment="Center"
+                                Foreground="#F69915"
+                                Background="#20F69915"
+                                BorderBrush="#66F69915"
+                                Style="{StaticResource ObsidianButton}"
+                                Padding="12,7"
+                                Margin="0,0,0,6"
+                                FontSize="12.5"
+                                FontWeight="SemiBold"
+                                Click="ProOpenModal_Click"/>
                         <TextBlock x:Name="ShortcutsHintText"
-                                   Text="Space — старт/пауза · ←/→ или свайп — звук · ↑/↓ — громкость · M — тишина · F11 — весь экран"
+                                   Text="Space — старт/пауза · ←/→ или свайп — звук · M — тишина · F11 — весь экран"
                                    Foreground="#66EAE4DA"
                                    FontSize="10.5"
                                    TextWrapping="Wrap"/>
                     </StackPanel>
                 </Grid>
+            </Border>
+        </Grid>
+
+        <!-- Dedicated Dark-Glass Terhon Zen Pro Activation Modal (Visibility="Collapsed" on startup) -->
+        <Grid x:Name="ProModalOverlay"
+              Visibility="Collapsed">
+            <Rectangle Fill="#B8000000"
+                       MouseLeftButtonDown="ProModalBackdrop_Click"/>
+
+            <Border MaxWidth="440"
+                    Margin="24"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center"
+                    Background="#F50B0A09"
+                    BorderBrush="#55F69915"
+                    BorderThickness="1"
+                    CornerRadius="24"
+                    Padding="22,18,22,20">
+                <StackPanel>
+                    <!-- Header: Title + Status Pill + Close '✕' -->
+                    <DockPanel Margin="0,0,0,12">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock x:Name="ProModalTitleText"
+                                       Text="Terhon Zen Pro"
+                                       Foreground="#F5F2EC"
+                                       FontSize="18"
+                                       FontWeight="SemiBold"
+                                       VerticalAlignment="Center"/>
+                            <Border x:Name="ProModalStatusBadge"
+                                    Background="#26F69915"
+                                    BorderBrush="#66F69915"
+                                    BorderThickness="1"
+                                    CornerRadius="10"
+                                    Padding="8,2"
+                                    Margin="10,0,0,0"
+                                    VerticalAlignment="Center">
+                                <TextBlock x:Name="ProModalStatusText"
+                                           Text="Free"
+                                           Foreground="#F69915"
+                                           FontSize="11"
+                                           FontWeight="SemiBold"/>
+                            </Border>
+                        </StackPanel>
+                        <Button x:Name="ProModalCloseBtn"
+                                DockPanel.Dock="Right"
+                                HorizontalAlignment="Right"
+                                Content="✕"
+                                ToolTip="Esc"
+                                Width="32" Height="32"
+                                Background="#1FFFFFFF"
+                                Foreground="#F5F2EC"
+                                Style="{StaticResource ChromeIconButton}"
+                                Click="ProModalClose_Click"/>
+                    </DockPanel>
+
+                    <!-- Free State: License Key Entry + Paste + Activate + Get Pro Link -->
+                    <StackPanel x:Name="ProModalFreePanel">
+                        <TextBlock x:Name="ProModalDescText"
+                                   Text="Разблокирует все 95 звуков, бинауральные и научные режимы медитации. Вставьте лицензионный ключ ниже:"
+                                   Foreground="#BBEAE4DA"
+                                   FontSize="12.5"
+                                   TextWrapping="Wrap"
+                                   Margin="0,0,0,12"/>
+
+                        <Border Background="#1FFFFFFF"
+                                BorderBrush="#55F69915"
+                                BorderThickness="1"
+                                CornerRadius="12"
+                                Padding="12,9"
+                                Margin="0,0,0,10">
+                            <Grid>
+                                <TextBlock x:Name="ProKeyPlaceholder"
+                                           Text="Вставьте лицензионный ключ (TZEN-...)"
+                                           Foreground="#77EAE4DA"
+                                           FontSize="12.5"
+                                           VerticalAlignment="Center"
+                                           IsHitTestVisible="False"/>
+                                <TextBox x:Name="ProKeyBox"
+                                         Background="Transparent"
+                                         BorderThickness="0"
+                                         Foreground="#F5F2EC"
+                                         CaretBrush="#F69915"
+                                         FontSize="12.5"
+                                         AcceptsReturn="False"
+                                         TextChanged="ProKeyBox_TextChanged"
+                                         KeyDown="ProKeyBox_KeyDown"/>
+                            </Grid>
+                        </Border>
+
+                        <TextBlock x:Name="ProModalMessageText"
+                                   Foreground="#FF8A65"
+                                   FontSize="12"
+                                   TextWrapping="Wrap"
+                                   Visibility="Collapsed"
+                                   Margin="2,0,2,10"/>
+
+                        <Grid Margin="0,0,0,12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <Button x:Name="ProPasteBtn"
+                                    Grid.Column="0"
+                                    Content="Вставить"
+                                    Style="{StaticResource ObsidianButton}"
+                                    Padding="14,8"
+                                    Margin="0,0,8,0"
+                                    FontSize="12.5"
+                                    Click="ProPaste_Click"/>
+                            <Button x:Name="ProActivateBtn"
+                                    Grid.Column="1"
+                                    Content="Активировать"
+                                    Foreground="#0B0A09"
+                                    Background="#F69915"
+                                    BorderBrush="#F69915"
+                                    Style="{StaticResource ObsidianButton}"
+                                    Padding="16,8"
+                                    FontSize="13"
+                                    FontWeight="SemiBold"
+                                    Click="ProActivate_Click"/>
+                        </Grid>
+
+                        <Button x:Name="ProGetLinkBtn"
+                                Content="Получить Pro на terhon.com →"
+                                HorizontalAlignment="Center"
+                                Background="Transparent"
+                                BorderThickness="0"
+                                Foreground="#CCF69915"
+                                Cursor="Hand"
+                                FontSize="12"
+                                Padding="6,4"
+                                Click="ProGetLink_Click"/>
+                    </StackPanel>
+
+                    <!-- Active Pro State -->
+                    <StackPanel x:Name="ProModalActivePanel" Visibility="Collapsed">
+                        <TextBlock x:Name="ProModalActiveDescText"
+                                   Text="Все 95 звуков, бинауральные ритмы и научные режимы медитации активны."
+                                   Foreground="#CCEAE4DA"
+                                   FontSize="13"
+                                   TextWrapping="Wrap"
+                                   Margin="0,4,0,16"/>
+                        <Button x:Name="ProModalDoneBtn"
+                                Content="Готово"
+                                HorizontalAlignment="Right"
+                                Foreground="#F69915"
+                                Background="#22F69915"
+                                BorderBrush="#66F69915"
+                                Style="{StaticResource ObsidianButton}"
+                                Padding="18,7"
+                                FontSize="12.5"
+                                FontWeight="SemiBold"
+                                Click="ProModalClose_Click"/>
+                    </StackPanel>
+                </StackPanel>
             </Border>
         </Grid>
     </Grid>

@@ -286,4 +286,88 @@ public sealed class TerhonZenCoreTests
         Assert.Empty(VipassanaAssistant.RetrieveKnowledge("Привет, как дела?", 4));
         Assert.Empty(VipassanaAssistant.RetrieveKnowledge("Hi, how are you?", 4));
     }
+
+    [Fact]
+    public void SoftLimit_IsLinearBelowKnee_AndStrictlyBoundedAbove()
+    {
+        // Strictly linear below knee (zero harmonic distortion in normal playback)
+        foreach (var x in new[] { -0.80, -0.50, -0.10, 0.0, 0.25, 0.78, 0.84 })
+        {
+            var y = CrossfadeMixerSampleProvider.SoftLimit(x);
+            Assert.Equal((float)x, y, precision: 6);
+        }
+
+        // Smoothly bounded <= ceiling even for extreme overloads
+        foreach (var x in new[] { 0.90, 1.20, 1.50, 3.0, 10.0, -1.50, -10.0 })
+        {
+            var y = CrossfadeMixerSampleProvider.SoftLimit(x);
+            Assert.True(Math.Abs(y) <= (float)CrossfadeMixerSampleProvider.SoftLimitCeiling + 1e-5f,
+                $"SoftLimit({x}) exceeded ceiling: {y}");
+            Assert.Equal(Math.Sign(x), Math.Sign(y));
+        }
+
+        Assert.Equal(0f, CrossfadeMixerSampleProvider.SoftLimit(double.NaN));
+        Assert.Equal(0f, CrossfadeMixerSampleProvider.SoftLimit(double.PositiveInfinity));
+    }
+
+    [Fact]
+    public void CrossfadeMixer_AtFullVolume_WithFullScaleOverlappingSources_NeverClips()
+    {
+        // Two full-scale (1.0f) correlated stereo sine loops crossfading at MasterVolume = 1.0f
+        const int frames = 44100;
+        var fullScalePcm = new float[frames * 2];
+        for (var i = 0; i < frames; i++)
+        {
+            var s = 1.0f * MathF.Sin(2f * MathF.PI * 220f * i / 44100f);
+            fullScalePcm[i * 2] = s;
+            fullScalePcm[i * 2 + 1] = s;
+        }
+
+        var mixer = new CrossfadeMixerSampleProvider { MasterVolume = 1.0f };
+        mixer.SwitchTo(new EqualPowerLoopSampleProvider(fullScalePcm), crossfade: false);
+        // Advance past fade-in then crossfade into a second full-scale loop + completion bell
+        var warmup = new float[44100 * 2];
+        mixer.Read(warmup, 0, warmup.Length);
+        mixer.SwitchTo(new EqualPowerLoopSampleProvider(fullScalePcm), crossfade: true);
+        mixer.TriggerCompletionBell();
+
+        var buf = new float[44100 * 2 * 2];
+        mixer.Read(buf, 0, buf.Length);
+
+        var maxAbs = 0f;
+        for (var i = 0; i < buf.Length; i++)
+        {
+            Assert.False(float.IsNaN(buf[i]) || float.IsInfinity(buf[i]));
+            var a = Math.Abs(buf[i]);
+            if (a > maxAbs) maxAbs = a;
+        }
+
+        Assert.True(maxAbs > 0.50f, $"Expected healthy output level, got {maxAbs}");
+        Assert.True(maxAbs <= 0.95f, $"Mixer clipped/exceeded safe headroom: {maxAbs}");
+    }
+
+    [Fact]
+    public void All62OggLoops_ThroughMixerAtFullVolume_StayWithinSafeHeadroom()
+    {
+        var audioDir = Path.Combine(FindWindowsAssetsDir(), "Audio");
+        var oggSounds = SoundCatalog.Sounds.Where(s => s.IsRecordedLoop).ToList();
+        var buf = new float[44100 * 2]; // 1 second stereo
+
+        foreach (var sound in oggSounds)
+        {
+            var loop = new EqualPowerLoopSampleProvider(Path.Combine(audioDir, sound.OggFile!));
+            var mixer = new CrossfadeMixerSampleProvider { MasterVolume = 1.0f };
+            mixer.SwitchTo(loop, crossfade: false);
+            mixer.Read(buf, 0, buf.Length);
+
+            var maxAbs = 0f;
+            for (var i = 0; i < buf.Length; i++)
+            {
+                Assert.False(float.IsNaN(buf[i]) || float.IsInfinity(buf[i]));
+                var a = Math.Abs(buf[i]);
+                if (a > maxAbs) maxAbs = a;
+            }
+            Assert.True(maxAbs <= 0.95f, $"Track {sound.OggFile} exceeded safe headroom: {maxAbs}");
+        }
+    }
 }

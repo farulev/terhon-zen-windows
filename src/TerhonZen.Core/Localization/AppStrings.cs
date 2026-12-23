@@ -113,10 +113,10 @@ public static class AppStrings
         ("timer_done", AppLanguage.Ko) => "명상이 완료되었습니다",
         ("timer_done", _) => "Meditation complete",
 
-        ("shortcuts_hint", AppLanguage.Ru) => "Space — старт/пауза · ←/→ — звук · ↑/↓ — громкость · M — тишина · F11 — весь экран",
-        ("shortcuts_hint", AppLanguage.Zh) => "Space 播放/暂停 · ←/→ 切换声音 · ↑/↓ 音量 · M 静音 · F11 全屏",
-        ("shortcuts_hint", AppLanguage.Ko) => "Space 재생/일시정지 · ←/→ 사운드 · ↑/↓ 볼륨 · M 음소거 · F11 전체화면",
-        ("shortcuts_hint", _) => "Space Play/Pause · ←/→ Sound · ↑/↓ Volume · M Mute · F11 Fullscreen",
+        ("shortcuts_hint", AppLanguage.Ru) => "Space — старт/пауза · ←/→ или свайп — звук · M — тишина · F11 — весь экран",
+        ("shortcuts_hint", AppLanguage.Zh) => "Space 播放/暂停 · ←/→ 或滑动 切换声音 · M 静音 · F11 全屏",
+        ("shortcuts_hint", AppLanguage.Ko) => "Space 재생/일시정지 · ←/→ 또는 스와이프 사운드 · M 음소거 · F11 전체화면",
+        ("shortcuts_hint", _) => "Space Play/Pause · ←/→ or Swipe Sound · M Mute · F11 Fullscreen",
 
         ("breath_inhale", AppLanguage.Ru) => "Вдох",
         ("breath_inhale", AppLanguage.Zh) => "吸气",
@@ -142,6 +142,48 @@ public static class AppStrings
         ("breath_observe", AppLanguage.Zh) => "觉察",
         ("breath_observe", AppLanguage.Ko) => "관찰",
         ("breath_observe", _) => "Observe",
+
+        ("pro_modal_title", _) => "Terhon Zen Pro",
+
+        ("pro_modal_desc", AppLanguage.Ru) => "Разблокирует все 95 звуков, бинауральные и научные режимы медитации. Вставьте лицензионный ключ ниже:",
+        ("pro_modal_desc", AppLanguage.Zh) => "解锁全部 95 种声音、双耳节拍与科学冥想模式。请在下方粘贴许可证密钥：",
+        ("pro_modal_desc", AppLanguage.Ko) => "95개 전체 사운드와 바이노럴·과학 명상 모드를 잠금 해제합니다. 아래에 라이선스 키를 붙여넣으세요:",
+        ("pro_modal_desc", _) => "Unlocks all 95 sounds, binaural beats, and science meditation modes. Paste your license key below:",
+
+        ("pro_status_free", AppLanguage.Ru) => "Бесплатная версия",
+        ("pro_status_free", AppLanguage.Zh) => "免费版",
+        ("pro_status_free", AppLanguage.Ko) => "무료 버전",
+        ("pro_status_free", _) => "Free",
+
+        ("pro_paste", AppLanguage.Ru) => "Вставить",
+        ("pro_paste", AppLanguage.Zh) => "粘贴",
+        ("pro_paste", AppLanguage.Ko) => "붙여넣기",
+        ("pro_paste", _) => "Paste",
+
+        ("pro_activate_btn", AppLanguage.Ru) => "Активировать",
+        ("pro_activate_btn", AppLanguage.Zh) => "激活",
+        ("pro_activate_btn", AppLanguage.Ko) => "활성화",
+        ("pro_activate_btn", _) => "Activate",
+
+        ("pro_get_link", AppLanguage.Ru) => "Получить Pro на terhon.com →",
+        ("pro_get_link", AppLanguage.Zh) => "前往 terhon.com 获取 Pro →",
+        ("pro_get_link", AppLanguage.Ko) => "terhon.com에서 Pro 받기 →",
+        ("pro_get_link", _) => "Get Pro at terhon.com →",
+
+        ("pro_empty_key", AppLanguage.Ru) => "Введите или вставьте лицензионный ключ.",
+        ("pro_empty_key", AppLanguage.Zh) => "请输入或粘贴许可证密钥。",
+        ("pro_empty_key", AppLanguage.Ko) => "라이선스 키를 입력하거나 붙여넣으세요.",
+        ("pro_empty_key", _) => "Please enter or paste your license key.",
+
+        ("pro_unlock_cta", AppLanguage.Ru) => "Terhon Zen Pro · Активировать ключ",
+        ("pro_unlock_cta", AppLanguage.Zh) => "Terhon Zen Pro · 激活密钥",
+        ("pro_unlock_cta", AppLanguage.Ko) => "Terhon Zen Pro · 키 활성화",
+        ("pro_unlock_cta", _) => "Terhon Zen Pro · Activate key",
+
+        ("pro_all_unlocked", AppLanguage.Ru) => "Все 95 звуков, бинауральные ритмы и научные режимы медитации активны.",
+        ("pro_all_unlocked", AppLanguage.Zh) => "全部 95 种声音、双耳节拍与科学冥想模式已解锁。",
+        ("pro_all_unlocked", AppLanguage.Ko) => "95개 전체 사운드, 바이노럴 비트, 과학 명상 모드가 활성화되었습니다.",
+        ("pro_all_unlocked", _) => "All 95 sounds, binaural beats, and science meditation modes are unlocked.",
 
         _ => key,
     };

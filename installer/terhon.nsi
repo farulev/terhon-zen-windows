@@ -1,14 +1,14 @@
 Unicode true
 SetCompressor lzma
 Name "Terhon Zen"
-OutFile "TerhonZen-Setup-1.0.19.exe"
+OutFile "TerhonZen-Setup-1.0.20.exe"
 InstallDir "$LOCALAPPDATA\TerhonZen"
 RequestExecutionLevel user
 Icon "/workspace/terhon-zen-windows/src/TerhonZen.Windows/Assets/terhon.ico"
 UninstallIcon "/workspace/terhon-zen-windows/src/TerhonZen.Windows/Assets/terhon.ico"
-VIProductVersion "1.0.19.0"
+VIProductVersion "1.0.20.0"
 VIAddVersionKey "ProductName" "Terhon Zen"
-VIAddVersionKey "FileVersion" "1.0.19"
+VIAddVersionKey "FileVersion" "1.0.20"
 VIAddVersionKey "CompanyName" "FARULEV"
 VIAddVersionKey "FileDescription" "Terhon Zen Setup (with Offline AI)"
 !include "MUI2.nsh"
@@ -39,7 +39,7 @@ Section
   CreateShortcut "$SMPROGRAMS\Terhon Zen.lnk" "$INSTDIR\TerhonZen.exe"
   CreateShortcut "$DESKTOP\Terhon Zen.lnk" "$INSTDIR\TerhonZen.exe"
   WriteRegStr HKCU "${UK}" "DisplayName" "Terhon Zen"
-  WriteRegStr HKCU "${UK}" "DisplayVersion" "1.0.19"
+  WriteRegStr HKCU "${UK}" "DisplayVersion" "1.0.20"
   WriteRegStr HKCU "${UK}" "Publisher" "FARULEV"
   WriteRegStr HKCU "${UK}" "DisplayIcon" "$INSTDIR\TerhonZen.exe"
   WriteRegStr HKCU "${UK}" "InstallLocation" "$INSTDIR"

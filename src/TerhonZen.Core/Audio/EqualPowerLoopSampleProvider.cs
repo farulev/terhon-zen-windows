@@ -81,8 +81,8 @@ public sealed class EqualPowerLoopSampleProvider : ISampleProvider
 
                 var tailIdx = _framePos * 2;
                 var headIdx = k * 2;
-                l = _stereoPcm[tailIdx] * fadeOut + _stereoPcm[headIdx] * fadeIn;
-                r = _stereoPcm[tailIdx + 1] * fadeOut + _stereoPcm[headIdx + 1] * fadeIn;
+                l = CrossfadeMixerSampleProvider.SoftLimit(_stereoPcm[tailIdx] * fadeOut + _stereoPcm[headIdx] * fadeIn, knee: 0.90, ceiling: 0.98);
+                r = CrossfadeMixerSampleProvider.SoftLimit(_stereoPcm[tailIdx + 1] * fadeOut + _stereoPcm[headIdx + 1] * fadeIn, knee: 0.90, ceiling: 0.98);
             }
             else
             {

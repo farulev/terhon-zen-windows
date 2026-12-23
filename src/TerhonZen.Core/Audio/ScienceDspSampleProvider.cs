@@ -55,8 +55,8 @@ public sealed class ScienceDspSampleProvider : ISampleProvider
             if (double.IsNaN(left) || double.IsInfinity(left)) left = 0.0;
             if (double.IsNaN(right) || double.IsInfinity(right)) right = 0.0;
 
-            buffer[idx++] = (float)Math.Tanh(left);
-            buffer[idx++] = (float)Math.Tanh(right);
+            buffer[idx++] = CrossfadeMixerSampleProvider.SoftLimit(left, knee: 0.88, ceiling: 0.96);
+            buffer[idx++] = CrossfadeMixerSampleProvider.SoftLimit(right, knee: 0.88, ceiling: 0.96);
             _sampleIndex++;
         }
 

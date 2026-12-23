@@ -7,7 +7,8 @@ namespace TerhonZen.Core.Audio;
 
 /// <summary>
 /// Thread-safe stereo 44.1 kHz real-time mixer providing silky cosine-eased crossfades between
-/// soundscapes, click-free master volume ramping, and a gentle meditation completion bell chime.
+/// soundscapes, studio headroom gain staging, transparent C1 soft-knee limiting (zero distortion
+/// in normal playback, zero hard clipping during overlaps), and a gentle meditation completion bell.
 /// </summary>
 public sealed class CrossfadeMixerSampleProvider : ISampleProvider
 {
@@ -16,6 +17,14 @@ public sealed class CrossfadeMixerSampleProvider : ISampleProvider
     public const int DefaultFadeOutMs = 700;
     public const int CrossfadeInMs = 900;
     public const int CrossfadeOutMs = 1050;
+
+    /// <summary>
+    /// Clean studio headroom (-2.16 dB) so full-scale OGG tracks and overlapping crossfades stay
+    /// in the 100% linear sweet spot while users control loudness via Windows system volume.
+    /// </summary>
+    public const float OutputHeadroomGain = 0.78f;
+    public const double SoftLimitKnee = 0.84;
+    public const double SoftLimitCeiling = 0.94;
 
     private sealed class Voice
     {
@@ -32,8 +41,8 @@ public sealed class CrossfadeMixerSampleProvider : ISampleProvider
     private readonly object _lock = new();
     private readonly List<Voice> _voices = new();
     private float[] _scratch = new float[8192];
-    private float _targetVolume = 0.40f;
-    private float _currentVolume = 0.40f;
+    private float _targetVolume = 1.0f;
+    private float _currentVolume = 1.0f;
     private bool _muted;
 
     // Gentle singing bowl completion bell state
@@ -68,6 +77,25 @@ public sealed class CrossfadeMixerSampleProvider : ISampleProvider
                 return null;
             }
         }
+    }
+
+    /// <summary>
+    /// Transparent C1-continuous soft-knee safety limiter:
+    /// - Strictly linear (zero harmonic distortion) for |sample| &lt;= knee.
+    /// - Smoothly saturates toward ceiling above knee so output never clips or exceeds ceiling.
+    /// </summary>
+    public static float SoftLimit(double sample, double knee = SoftLimitKnee, double ceiling = SoftLimitCeiling)
+    {
+        if (double.IsNaN(sample) || double.IsInfinity(sample))
+            return 0f;
+
+        var abs = Math.Abs(sample);
+        if (abs <= knee)
+            return (float)sample;
+
+        var range = Math.Max(1e-6, ceiling - knee);
+        var limited = knee + range * Math.Tanh((abs - knee) / range);
+        return (float)Math.CopySign(limited, sample);
     }
 
     public void SwitchTo(ISampleProvider newSource, bool crossfade = true)
@@ -170,16 +198,17 @@ public sealed class CrossfadeMixerSampleProvider : ISampleProvider
                     _voices.RemoveAt(vIdx);
             }
 
-            // Apply smooth master volume ramp + optional completion bell
+            // Apply smooth master gain with studio headroom + optional completion bell
             var targetVol = _muted ? 0f : _targetVolume;
             var volStep = (targetVol - _currentVolume) / Math.Max(1, frames);
 
             for (var f = 0; f < frames; f++)
             {
                 _currentVolume += volStep;
+                var gain = _currentVolume * OutputHeadroomGain;
                 var o = offset + f * 2;
-                var l = buffer[o] * _currentVolume;
-                var r = buffer[o + 1] * _currentVolume;
+                double l = buffer[o] * gain;
+                double r = buffer[o + 1] * gain;
 
                 if (_bellSample >= 0 && _bellSample < BellDurationSamples)
                 {
@@ -189,15 +218,15 @@ public sealed class CrossfadeMixerSampleProvider : ISampleProvider
                         0.55 * Math.Exp(-bt * 0.55) * Math.Sin(2.0 * Math.PI * 220.0 * bt) +
                         0.30 * Math.Exp(-bt * 1.10) * Math.Sin(2.0 * Math.PI * 606.3 * bt) +
                         0.15 * Math.Exp(-bt * 1.95) * Math.Sin(2.0 * Math.PI * 1188.9 * bt));
-                    var bellVol = Math.Max(0.25f, _targetVolume);
-                    l += (float)(bell * bellVol);
-                    r += (float)(bell * bellVol * 0.96);
+                    var bellVol = Math.Max(0.25f, _targetVolume) * OutputHeadroomGain;
+                    l += bell * bellVol;
+                    r += bell * bellVol * 0.96;
                     _bellSample++;
                     if (_bellSample >= BellDurationSamples) _bellSample = -1;
                 }
 
-                buffer[o] = (float)Math.Tanh(l);
-                buffer[o + 1] = (float)Math.Tanh(r);
+                buffer[o] = SoftLimit(l);
+                buffer[o + 1] = SoftLimit(r);
             }
         }
 

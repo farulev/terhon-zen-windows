@@ -28,7 +28,8 @@ public sealed class SoundListItem
     public required string Title { get; init; }
     public required string Subtitle { get; init; }
     public Visibility HeadphonesVisibility => Definition.RequiresHeadphones ? Visibility.Visible : Visibility.Collapsed;
-    public Visibility ProBadgeVisibility => Definition.IsProOnly ? Visibility.Visible : Visibility.Collapsed;
+    public required bool ShowProBadge { get; init; }
+    public Visibility ProBadgeVisibility => ShowProBadge ? Visibility.Visible : Visibility.Collapsed;
 }
 
 public sealed class ChatBubbleItem
@@ -78,13 +79,12 @@ public partial class MainWindow : Window
         _assetsRoot = Path.Combine(AppContext.BaseDirectory, "Assets");
         _settings = SettingsStore.Load();
         _audio = new WindowsAudioHost(_assetsRoot);
-        _audio.MasterVolume = _settings.MasterVolume;
+        _audio.MasterVolume = 1.0f;
 
         if (!string.IsNullOrWhiteSpace(_settings.ProLicenseKey))
             _isPro = TerhonProLicense.VerifyCode(_settings.ProLicenseKey) != null;
 
         ChatMessagesList.ItemsSource = _chatItems;
-        VolumeSlider.Value = _settings.MasterVolume;
 
         // True 60 FPS VSync-locked CompositionTarget.Rendering loop for exact Android HeartbeatLogo & breathing animation
         CompositionTarget.Rendering += OnCompositionRendering;
@@ -98,6 +98,7 @@ public partial class MainWindow : Window
 
         // Guarantee menus are strictly CLOSED on startup
         GlassMenuModal.Visibility = Visibility.Collapsed;
+        ProModalOverlay.Visibility = Visibility.Collapsed;
         AiChatOverlay.Visibility = Visibility.Collapsed;
 
         BuildTimerPresets();
@@ -355,7 +356,7 @@ public partial class MainWindow : Window
         var def = SoundCatalog.GetByIndex(index);
         if (def.IsProOnly && !_isPro)
         {
-            ShowToast(AppStrings.Get("pro_locked_hint", Lang));
+            OpenProModal();
             return;
         }
 
@@ -549,6 +550,7 @@ public partial class MainWindow : Window
             Definition = s,
             Title = SoundCatalog.GetLocalizedName(s, Lang),
             Subtitle = SoundCatalog.GetLocalizedNote(s, Lang),
+            ShowProBadge = s.IsProOnly && !_isPro,
         }).ToList();
         SyncListSelection();
         _suppressListSelection = false;
@@ -571,24 +573,49 @@ public partial class MainWindow : Window
         AiHeaderTitle.Text = AppStrings.Get("ai_assistant_title", Lang);
         AskPlaceholder.Text = AppStrings.Get("ask_anything", Lang);
         SearchPlaceholder.Text = AppStrings.Get("search_sounds", Lang);
-        VolumeTitleText.Text = AppStrings.Get("volume_label", Lang);
         TimerTitleText.Text = AppStrings.Get("timer_label", Lang);
         SilentModeBtn.Content = AppStrings.Get("no_sound", Lang);
         MenuDoneBtn.Content = Lang == AppLanguage.Ru ? "Готово" : Lang == AppLanguage.Zh ? "完成" : Lang == AppLanguage.Ko ? "완료" : "Done";
         SceneToggleBtn.Content = $"{AppStrings.Get("scene_photo", Lang)}: {(_settings.ScenePhotoEnabled ? "ON" : "OFF")}";
         ShortcutsHintText.Text = AppStrings.Get("shortcuts_hint", Lang);
 
+        var doneLabel = Lang == AppLanguage.Ru ? "Готово" : Lang == AppLanguage.Zh ? "完成" : Lang == AppLanguage.Ko ? "완료" : "Done";
+        ProModalTitleText.Text = AppStrings.Get("pro_modal_title", Lang);
+        ProModalDescText.Text = AppStrings.Get("pro_modal_desc", Lang);
+        ProKeyPlaceholder.Text = AppStrings.Get("pro_key_placeholder", Lang);
+        ProPasteBtn.Content = AppStrings.Get("pro_paste", Lang);
+        ProActivateBtn.Content = AppStrings.Get("pro_activate_btn", Lang);
+        ProGetLinkBtn.Content = AppStrings.Get("pro_get_link", Lang);
+        ProModalActiveDescText.Text = AppStrings.Get("pro_all_unlocked", Lang);
+        ProModalDoneBtn.Content = doneLabel;
+
         if (_isPro)
         {
-            ProActivationPanel.Visibility = Visibility.Collapsed;
-            ProStatusText.Visibility = Visibility.Visible;
-            ProStatusText.Text = "✓ " + AppStrings.Get("pro_active", Lang);
+            ProOpenModalBtn.Content = "✓ " + AppStrings.Get("pro_active", Lang);
+            ProOpenModalBtn.Foreground = new SolidColorBrush(Color.FromRgb(0x7C, 0xE3, 0x9B));
+            ProOpenModalBtn.Background = new SolidColorBrush(Color.FromArgb(0x22, 0x4C, 0xAF, 0x50));
+            ProOpenModalBtn.BorderBrush = new SolidColorBrush(Color.FromArgb(0x66, 0x4C, 0xAF, 0x50));
+
+            ProModalStatusText.Text = "✓ " + AppStrings.Get("pro_active", Lang);
+            ProModalStatusText.Foreground = new SolidColorBrush(Color.FromRgb(0x7C, 0xE3, 0x9B));
+            ProModalStatusBadge.Background = new SolidColorBrush(Color.FromArgb(0x26, 0x4C, 0xAF, 0x50));
+            ProModalStatusBadge.BorderBrush = new SolidColorBrush(Color.FromArgb(0x66, 0x4C, 0xAF, 0x50));
+            ProModalFreePanel.Visibility = Visibility.Collapsed;
+            ProModalActivePanel.Visibility = Visibility.Visible;
         }
         else
         {
-            ProActivationPanel.Visibility = Visibility.Visible;
-            ProStatusText.Visibility = Visibility.Collapsed;
-            ProActivateBtn.Content = AppStrings.Get("pro_badge", Lang);
+            ProOpenModalBtn.Content = AppStrings.Get("pro_unlock_cta", Lang);
+            ProOpenModalBtn.Foreground = new SolidColorBrush(Color.FromRgb(0xF6, 0x99, 0x15));
+            ProOpenModalBtn.Background = new SolidColorBrush(Color.FromArgb(0x20, 0xF6, 0x99, 0x15));
+            ProOpenModalBtn.BorderBrush = new SolidColorBrush(Color.FromArgb(0x66, 0xF6, 0x99, 0x15));
+
+            ProModalStatusText.Text = AppStrings.Get("pro_status_free", Lang);
+            ProModalStatusText.Foreground = new SolidColorBrush(Color.FromRgb(0xF6, 0x99, 0x15));
+            ProModalStatusBadge.Background = new SolidColorBrush(Color.FromArgb(0x26, 0xF6, 0x99, 0x15));
+            ProModalStatusBadge.BorderBrush = new SolidColorBrush(Color.FromArgb(0x66, 0xF6, 0x99, 0x15));
+            ProModalFreePanel.Visibility = Visibility.Visible;
+            ProModalActivePanel.Visibility = Visibility.Collapsed;
         }
 
         BuildTimerPresets();
@@ -637,19 +664,6 @@ public partial class MainWindow : Window
         ShowToast(AppStrings.Get("no_sound", Lang));
     }
 
-    private void VolumeSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
-    {
-        if (_audio == null) return;
-        var v = (float)Math.Clamp(e.NewValue, 0.0, 1.0);
-        _settings.MasterVolume = v;
-        _audio.MasterVolume = v;
-        if (v > 0 && _audio.IsMuted)
-        {
-            _audio.IsMuted = false;
-            MuteBtn.Content = "🔊";
-        }
-    }
-
     private void Mute_Click(object sender, RoutedEventArgs e)
     {
         _audio.IsMuted = !_audio.IsMuted;
@@ -674,20 +688,107 @@ public partial class MainWindow : Window
         }
     }
 
+    private void OpenProModal()
+    {
+        // Never show a stale error message when opening the modal
+        ProModalMessageText.Visibility = Visibility.Collapsed;
+        ProModalMessageText.Text = string.Empty;
+        ProKeyPlaceholder.Visibility = string.IsNullOrEmpty(ProKeyBox.Text) ? Visibility.Visible : Visibility.Collapsed;
+        ProModalOverlay.Visibility = Visibility.Visible;
+        if (!_isPro)
+            Dispatcher.BeginInvoke(() => ProKeyBox.Focus(), DispatcherPriority.Input);
+    }
+
+    private void CloseProModal()
+    {
+        ProModalOverlay.Visibility = Visibility.Collapsed;
+        ProModalMessageText.Visibility = Visibility.Collapsed;
+        ProModalMessageText.Text = string.Empty;
+    }
+
+    private void ProOpenModal_Click(object sender, RoutedEventArgs e) => OpenProModal();
+    private void ProModalClose_Click(object sender, RoutedEventArgs e) => CloseProModal();
+    private void ProModalBackdrop_Click(object sender, MouseButtonEventArgs e) => CloseProModal();
+
+    private void ProKeyBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        ProKeyPlaceholder.Visibility = string.IsNullOrEmpty(ProKeyBox.Text) ? Visibility.Visible : Visibility.Collapsed;
+        if (ProModalMessageText.Visibility == Visibility.Visible)
+        {
+            ProModalMessageText.Visibility = Visibility.Collapsed;
+            ProModalMessageText.Text = string.Empty;
+        }
+    }
+
+    private void ProKeyBox_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter)
+        {
+            e.Handled = true;
+            ProActivate_Click(this, new RoutedEventArgs());
+        }
+        else if (e.Key == Key.Escape)
+        {
+            e.Handled = true;
+            CloseProModal();
+        }
+    }
+
+    private void ProPaste_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            if (Clipboard.ContainsText())
+            {
+                ProKeyBox.Text = Clipboard.GetText().Trim();
+                ProKeyBox.CaretIndex = ProKeyBox.Text.Length;
+                ProKeyBox.Focus();
+            }
+        }
+        catch
+        {
+            // Ignore clipboard lock errors
+        }
+    }
+
+    private void ProGetLink_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo("https://terhon.com") { UseShellExecute = true });
+        }
+        catch
+        {
+            // Ignore shell open errors
+        }
+    }
+
     private void ProActivate_Click(object sender, RoutedEventArgs e)
     {
         var key = ProKeyBox.Text?.Trim();
+        if (string.IsNullOrWhiteSpace(key))
+        {
+            ProModalMessageText.Text = AppStrings.Get("pro_empty_key", Lang);
+            ProModalMessageText.Visibility = Visibility.Visible;
+            ProKeyBox.Focus();
+            return;
+        }
+
         var info = TerhonProLicense.VerifyCode(key);
         if (info == null)
         {
-            ShowToast(AppStrings.Get("pro_invalid_key", Lang));
+            ProModalMessageText.Text = AppStrings.Get("pro_invalid_key", Lang);
+            ProModalMessageText.Visibility = Visibility.Visible;
             return;
         }
+
         _isPro = true;
         _settings.ProLicenseKey = info.Code;
         SettingsStore.Save(_settings);
+        ProKeyBox.Text = string.Empty;
+        ProModalMessageText.Visibility = Visibility.Collapsed;
         ApplyLocalization();
-        ShowToast(AppStrings.Get("pro_active", Lang));
+        ShowToast("✓ " + AppStrings.Get("pro_active", Lang));
     }
 
     private void AskInputBox_TextChanged(object sender, TextChangedEventArgs e)
@@ -803,14 +904,7 @@ public partial class MainWindow : Window
                 SelectSound(SoundCatalog.Step(_settings.SelectedSoundIndex, forward: false, _isPro), autoPlay: true);
                 e.Handled = true;
                 break;
-            case Key.Up:
-                VolumeSlider.Value = Math.Min(1.0, VolumeSlider.Value + 0.05);
-                e.Handled = true;
-                break;
-            case Key.Down:
-                VolumeSlider.Value = Math.Max(0.0, VolumeSlider.Value - 0.05);
-                e.Handled = true;
-                break;
+
             case Key.M:
                 Mute_Click(this, new RoutedEventArgs());
                 e.Handled = true;
@@ -824,7 +918,9 @@ public partial class MainWindow : Window
                 e.Handled = true;
                 break;
             case Key.Escape:
-                if (_menuOpen)
+                if (ProModalOverlay.Visibility == Visibility.Visible)
+                    CloseProModal();
+                else if (_menuOpen)
                     CloseMenu();
                 else if (AiChatOverlay.Visibility == Visibility.Visible)
                     BackToMeditate_Click(this, new RoutedEventArgs());

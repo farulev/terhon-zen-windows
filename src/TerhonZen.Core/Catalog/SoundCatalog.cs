@@ -8,7 +8,7 @@ namespace TerhonZen.Core.Catalog;
 
 public static partial class SoundCatalog
 {
-    public const float DefaultVolume = 0.40f;
+    public const float DefaultVolume = 1.0f;
 
     public static SoundDefinition GetByIndex(int index)
     {
